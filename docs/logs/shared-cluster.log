@@ -1,0 +1,160 @@
+$ helm list -n r5czwz
+NAME    NAMESPACE       REVISION        UPDATED                                 STATUS          CHART           APP VERSION
+webapp  r5czwz          1               2026-12-17 19:38:14.846070291 +0000 UTC deployed        R5CZWZHW-1.0.0  1.0
+$ kubectl get all,hpa,configmap -n r5czwz
+NAME                                         READY   STATUS    RESTARTS   AGE
+pod/nginx-frontend-588ddd4f8b-jc8zw          1/1     Running   0          3m57s
+pod/python-backend-655b9f5596-7m6xk          1/1     Running   0          3m57s
+pod/python-backend-655b9f5596-rz25c          1/1     Running   0          3m57s
+pod/python-load-generator-7b46bdf864-ghrdc   1/1     Running   0          3m57s
+
+NAME                     TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)        AGE
+service/nginx-frontend   NodePort    10.99.109.35   <none>        80:31978/TCP   3m58s
+service/python-backend   ClusterIP   10.100.0.244   <none>        31853/TCP      3m58s
+
+NAME                                    READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/nginx-frontend          1/1     1            1           3m57s
+deployment.apps/python-backend          2/2     2            2           3m57s
+deployment.apps/python-load-generator   1/1     1            1           3m57s
+
+NAME                                               DESIRED   CURRENT   READY   AGE
+replicaset.apps/nginx-frontend-588ddd4f8b          1         1         1       3m57s
+replicaset.apps/python-backend-655b9f5596          2         2         2       3m57s
+replicaset.apps/python-load-generator-7b46bdf864   1         1         1       3m57s
+
+NAME                                             REFERENCE                   TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/python-hpa   Deployment/python-backend   cpu: 1%/50%   2         5         2          3m57s
+
+NAME                              DATA   AGE
+configmap/kube-root-ca.crt        1      3m58s
+configmap/load-generator-config   4      3m58s
+configmap/nginx-config            2      3m58s
+$ kubectl top pods -n r5czwz
+NAME                                     CPU(cores)   MEMORY(bytes)
+nginx-frontend-588ddd4f8b-jc8zw          1m           7Mi
+python-backend-655b9f5596-7m6xk          31m          29Mi
+python-backend-655b9f5596-rz25c          1m           29Mi
+python-load-generator-7b46bdf864-ghrdc   0m           27Mi
+$ URL=http://10.254.3.176:31978
+$ curl -s $URL/ | head -8
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kubernetes homework</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 3rem auto; padding: 0 1rem; color: #1c2733; }
+$ curl -s $URL/api/message
+{"application":"Kubernetes homework","message":"Hello from Python!"}
+$ for i in $(seq 1 10); do curl -s $URL/api/info; done
+{"hostname":"python-backend-655b9f5596-rz25c","version":"1.0"}
+{"hostname":"python-backend-655b9f5596-7m6xk","version":"1.0"}
+{"hostname":"python-backend-655b9f5596-7m6xk","version":"1.0"}
+{"hostname":"python-backend-655b9f5596-rz25c","version":"1.0"}
+{"hostname":"python-backend-655b9f5596-7m6xk","version":"1.0"}
+{"hostname":"python-backend-655b9f5596-rz25c","version":"1.0"}
+{"hostname":"python-backend-655b9f5596-7m6xk","version":"1.0"}
+{"hostname":"python-backend-655b9f5596-7m6xk","version":"1.0"}
+{"hostname":"python-backend-655b9f5596-rz25c","version":"1.0"}
+{"hostname":"python-backend-655b9f5596-7m6xk","version":"1.0"}
+$ curl -s "$URL/api/compute?seconds=2"
+{"calculation":"prime numbers","execution_time":2.0,"hostname":"python-backend-655b9f5596-rz25c","result":219677}
+$ curl -s -o /dev/null -w "health: %{http_code}\n" $URL/health
+health: 200
+$ kubectl logs deployment/python-load-generator -n r5czwz --tail=5
+2026-12-17 19:41:03,778 INFO OK status=200 backend=python-backend-655b9f5596-7m6xk execution_time=1.02 total=1.16s
+2026-12-17 19:41:34,818 INFO OK status=200 backend=python-backend-655b9f5596-7m6xk execution_time=1.01 total=1.03s
+2026-12-17 19:42:05,829 INFO OK status=200 backend=python-backend-655b9f5596-7m6xk execution_time=1.0 total=1.00s
+2026-12-17 19:42:36,854 INFO OK status=200 backend=python-backend-655b9f5596-rz25c execution_time=1.0 total=1.02s
+2026-12-17 19:43:07,866 INFO OK status=200 backend=python-backend-655b9f5596-7m6xk execution_time=1.0 total=1.01s
+
+########## Upgrade attempt: no free CPU on the worker nodes
+$ kubectl get pods -n r5czwz -o wide
+NAME                                     READY   STATUS    RESTARTS   AGE    IP             NODE     NOMINATED NODE   READINESS GATES
+nginx-frontend-588ddd4f8b-jc8zw          1/1     Running   0          15m    10.244.1.253   node-1   <none>           <none>
+python-backend-655b9f5596-7m6xk          1/1     Running   0          15m    10.244.1.254   node-1   <none>           <none>
+python-backend-655b9f5596-rz25c          1/1     Running   0          15m    10.244.2.133   node-2   <none>           <none>
+python-load-generator-7b46bdf864-ghrdc   1/1     Running   0          15m    10.244.1.3     node-1   <none>           <none>
+python-load-generator-864fdbbc69-drdtj   0/1     Pending   0          102s   <none>         <none>   <none>           <none>
+$ kubectl get events -n r5czwz --sort-by=.lastTimestamp | tail -25
+13m         Normal    Pulling                        pod/python-backend-655b9f5596-7m6xk           Pulling image "szaboolorant/python-homework:1.0"
+13m         Normal    Pulling                        pod/nginx-frontend-588ddd4f8b-jc8zw           Pulling image "nginx:1.28-alpine"
+13m         Normal    Pulled                         pod/python-backend-655b9f5596-rz25c           Successfully pulled image "szaboolorant/python-homework:1.0" in 14.44s (14.44s including waiting). Image size: 49467976 bytes.
+13m         Normal    Created                        pod/python-backend-655b9f5596-rz25c           Created container: python-backend
+13m         Normal    Started                        pod/python-backend-655b9f5596-rz25c           Started container python-backend
+13m         Warning   Unhealthy                      pod/python-backend-655b9f5596-rz25c           Readiness probe failed: Get "http://10.244.2.133:5000/health": dial tcp 10.244.2.133:5000: connect: connection refused
+13m         Warning   FailedComputeMetricsReplicas   horizontalpodautoscaler/python-hpa            invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+13m         Warning   FailedGetResourceMetric        horizontalpodautoscaler/python-hpa            failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+13m         Normal    Pulled                         pod/nginx-frontend-588ddd4f8b-jc8zw           Successfully pulled image "nginx:1.28-alpine" in 17.572s (17.572s including waiting). Image size: 25976042 bytes.
+13m         Normal    Started                        pod/nginx-frontend-588ddd4f8b-jc8zw           Started container nginx
+13m         Normal    Created                        pod/nginx-frontend-588ddd4f8b-jc8zw           Created container: nginx
+13m         Normal    Pulled                         pod/python-backend-655b9f5596-7m6xk           Successfully pulled image "szaboolorant/python-homework:1.0" in 6.928s (24.375s including waiting). Image size: 49467976 bytes.
+13m         Normal    Started                        pod/python-backend-655b9f5596-7m6xk           Started container python-backend
+13m         Normal    Created                        pod/python-backend-655b9f5596-7m6xk           Created container: python-backend
+13m         Normal    Pulled                         pod/python-load-generator-7b46bdf864-ghrdc    Successfully pulled image "szaboolorant/python-homework:1.0" in 1.929s (25.893s including waiting). Image size: 49467976 bytes.
+13m         Normal    Started                        pod/python-load-generator-7b46bdf864-ghrdc    Started container load-generator
+13m         Normal    Created                        pod/python-load-generator-7b46bdf864-ghrdc    Created container: load-generator
+12m         Warning   FailedComputeMetricsReplicas   horizontalpodautoscaler/python-hpa            invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+12m         Warning   FailedGetResourceMetric        horizontalpodautoscaler/python-hpa            failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+6m52s       Normal    SuccessfulCreate               replicaset/python-load-generator-58766645bc   Created pod: python-load-generator-58766645bc-6fm7f
+6m52s       Normal    ScalingReplicaSet              deployment/python-load-generator              Scaled up replica set python-load-generator-58766645bc to 1
+109s        Normal    ScalingReplicaSet              deployment/python-load-generator              Scaled down replica set python-load-generator-58766645bc to 0 from 1
+108s        Normal    SuccessfulDelete               replicaset/python-load-generator-58766645bc   Deleted pod: python-load-generator-58766645bc-6fm7f
+108s        Normal    SuccessfulCreate               replicaset/python-load-generator-864fdbbc69   Created pod: python-load-generator-864fdbbc69-drdtj
+108s        Normal    ScalingReplicaSet              deployment/python-load-generator              Scaled up replica set python-load-generator-864fdbbc69 to 1 from 0
+$ helm history webapp -n r5czwz
+REVISION        UPDATED                         STATUS          CHART           APP VERSION     DESCRIPTION
+1               Thu Dec 17 19:38:14 2026        deployed        R5CZWZHW-1.0.0  1.0             Install complete
+2               Thu Dec 17 19:47:23 2026        failed          R5CZWZHW-1.0.0  1.0             Upgrade "webapp" failed: context deadline exceeded
+3               Thu Dec 17 19:52:25 2026        pending-upgrade R5CZWZHW-1.0.0  1.0             Preparing upgrade
+$ kubectl describe nodes | grep -A 8 "Allocated resources"
+Allocated resources:
+  (Total limits may be over 100 percent, i.e., overcommitted.)
+  Resource           Requests     Limits
+  --------           --------     ------
+  cpu                1150m (28%)  950m (23%)
+  memory             546Mi (6%)   852Mi (10%)
+  ephemeral-storage  0 (0%)       0 (0%)
+  hugepages-1Gi      0 (0%)       0 (0%)
+  hugepages-2Mi      0 (0%)       0 (0%)
+--
+Allocated resources:
+  (Total limits may be over 100 percent, i.e., overcommitted.)
+  Resource           Requests      Limits
+  --------           --------      ------
+  cpu                7961m (99%)   28750m (359%)
+  memory             8264Mi (52%)  14720Mi (92%)
+  ephemeral-storage  0 (0%)        0 (0%)
+  hugepages-1Gi      0 (0%)        0 (0%)
+  hugepages-2Mi      0 (0%)        0 (0%)
+--
+Allocated resources:
+  (Total limits may be over 100 percent, i.e., overcommitted.)
+  Resource           Requests      Limits
+  --------           --------      ------
+  cpu                3970m (99%)   17600m (440%)
+  memory             4626Mi (59%)  9Gi (117%)
+  ephemeral-storage  0 (0%)        0 (0%)
+  hugepages-1Gi      0 (0%)        0 (0%)
+  hugepages-2Mi      0 (0%)        0 (0%)
+--
+Allocated resources:
+  (Total limits may be over 100 percent, i.e., overcommitted.)
+  Resource           Requests      Limits
+  --------           --------      ------
+  cpu                7991m (99%)   28050m (350%)
+  memory             8860Mi (55%)  16220Mi (102%)
+  ephemeral-storage  0 (0%)        0 (0%)
+  hugepages-1Gi      0 (0%)        0 (0%)
+  hugepages-2Mi      0 (0%)        0 (0%)
+--
+Allocated resources:
+  (Total limits may be over 100 percent, i.e., overcommitted.)
+  Resource           Requests      Limits
+  --------           --------      ------
+  cpu                3987m (99%)   15850m (396%)
+  memory             4832Mi (61%)  9064Mi (115%)
+  ephemeral-storage  0 (0%)        0 (0%)
+  hugepages-1Gi      0 (0%)        0 (0%)
+  hugepages-2Mi      0 (0%)        0 (0%)

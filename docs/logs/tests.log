@@ -1,0 +1,205 @@
+########## Version 2.0 source
+waiting for szaboolorant/python-homework:2.0 ...
+image is ready
+
+########## Python Pod recovery
+$ kubectl get pods -n r5czwz -l app=python-backend
+NAME                              READY   STATUS    RESTARTS   AGE
+python-backend-84f468fc85-hbcpf   1/1     Running   0          38m
+python-backend-84f468fc85-nlqfs   1/1     Running   0          43m
+
+$ kubectl delete pod python-backend-84f468fc85-hbcpf -n r5czwz --wait=false
+pod "python-backend-84f468fc85-hbcpf" deleted from r5czwz namespace
+
+20:45:28 frontend /api/info: 200
+20:45:29 frontend /api/info: 200
+20:45:31 frontend /api/info: 200
+20:45:32 frontend /api/info: 200
+20:45:33 frontend /api/info: 200
+20:45:34 frontend /api/info: 200
+20:45:35 frontend /api/info: 200
+20:45:36 frontend /api/info: 200
+20:45:37 frontend /api/info: 200
+20:45:38 frontend /api/info: 200
+20:45:39 frontend /api/info: 200
+20:45:40 frontend /api/info: 200
+20:45:41 frontend /api/info: 200
+20:45:42 frontend /api/info: 200
+20:45:43 frontend /api/info: 200
+
+$ kubectl get pods -n r5czwz -l app=python-backend
+NAME                              READY   STATUS    RESTARTS   AGE
+python-backend-84f468fc85-9drhm   1/1     Running   0          16s
+python-backend-84f468fc85-nlqfs   1/1     Running   0          43m
+
+$ kubectl get hpa -n r5czwz
+NAME         REFERENCE                   TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+python-hpa   Deployment/python-backend   cpu: 11%/50%   2         5         2          43m
+
+
+########## Nginx Pod recovery
+$ kubectl get pods -n r5czwz -l app=nginx-frontend
+NAME                              READY   STATUS    RESTARTS   AGE
+nginx-frontend-79bcbb84d4-zm4hf   1/1     Running   0          43m
+
+$ kubectl delete pod -l app=nginx-frontend -n r5czwz --wait=false
+pod "nginx-frontend-79bcbb84d4-zm4hf" deleted from r5czwz namespace
+
+20:45:44 frontend /: 000
+20:45:45 frontend /: 000
+20:45:46 frontend /: 200
+20:45:47 frontend /: 200
+20:45:48 frontend /: 200
+20:45:49 frontend /: 200
+20:45:50 frontend /: 200
+20:45:51 frontend /: 200
+20:45:52 frontend /: 200
+20:45:53 frontend /: 200
+20:45:54 frontend /: 200
+20:45:55 frontend /: 200
+20:45:56 frontend /: 200
+20:45:57 frontend /: 200
+20:45:58 frontend /: 200
+
+$ kubectl get pods -n r5czwz -l app=nginx-frontend
+NAME                              READY   STATUS    RESTARTS   AGE
+nginx-frontend-79bcbb84d4-zfzcs   1/1     Running   0          15s
+
+
+########## Nginx ConfigMap update
+before:   <p>Page version: 1</p>
+$ ./deploy.sh -f experiments/low.yaml
+REVISION: 5
+Release "webapp" has been upgraded. Happy Helming!
+STATUS: deployed
+
+after:    <p>Page version: 2</p>
+
+########## Rolling update to image 2.0
+before: {"application":"Kubernetes homework","message":"Hello from Python!"} {"hostname":"python-backend-84f468fc85-nlqfs","version":"1.0"}
+$ ./deploy.sh -f experiments/low.yaml --set python.image.tag=2.0
+REVISION: 6
+Release "webapp" has been upgraded. Happy Helming!
+STATUS: deployed
+
+$ kubectl rollout status deployment/python-backend -n r5czwz
+deployment "python-backend" successfully rolled out
+
+after:  {"application":"Kubernetes homework","message":"Hello from Python v2!"} {"hostname":"python-backend-7b5d59f674-7r2sr","version":"2.0"}
+
+responses during the update:
+     40 {"application":"Kubernetes homework","message":"Hello from Python v2!"} HTTP 200
+     27 {"application":"Kubernetes homework","message":"Hello from Python!"} HTTP 200
+
+$ kubectl get replicaset -n r5czwz -l app=python-backend
+NAME                        DESIRED   CURRENT   READY   AGE
+python-backend-7b5d59f674   2         2         2       20s
+python-backend-84f468fc85   0         0         0       44m
+
+Events:
+  Type    Reason             Age   From                   Message
+  ----    ------             ----  ----                   -------
+  Normal  ScalingReplicaSet  44m   deployment-controller  Scaled up replica set python-backend-84f468fc85 from 0 to 2
+  Normal  ScalingReplicaSet  39m   deployment-controller  Scaled up replica set python-backend-84f468fc85 from 2 to 3
+  Normal  ScalingReplicaSet  35m   deployment-controller  Scaled up replica set python-backend-84f468fc85 from 3 to 5
+  Normal  ScalingReplicaSet  26m   deployment-controller  Scaled down replica set python-backend-84f468fc85 from 5 to 2
+  Normal  ScalingReplicaSet  20s   deployment-controller  Scaled up replica set python-backend-7b5d59f674 from 0 to 1
+  Normal  ScalingReplicaSet  16s   deployment-controller  Scaled down replica set python-backend-84f468fc85 from 2 to 1
+  Normal  ScalingReplicaSet  16s   deployment-controller  Scaled up replica set python-backend-7b5d59f674 from 1 to 2
+  Normal  ScalingReplicaSet  10s   deployment-controller  Scaled down replica set python-backend-84f468fc85 from 1 to 0
+
+########## Load generator configuration
+$ kubectl get configmap load-generator-config -n r5czwz -o jsonpath={.data}
+{"BACKEND_URL":"http://python-backend:31853","COMPUTE_DURATION":"1","CONCURRENT_REQUESTS":"1","REQUEST_INTERVAL":"30"}
+$ kubectl logs deployment/python-load-generator -n r5czwz --tail=3
+2026-12-17 20:46:06,656 INFO starting load generator url=http://python-backend:31853/api/compute interval=30.0s duration=1.0s concurrency=1
+2026-12-17 20:46:07,675 INFO OK status=200 backend=python-backend-84f468fc85-9drhm execution_time=1.01 total=1.02s
+
+
+########## Helm release
+$ helm list -n r5czwz
+NAME    NAMESPACE       REVISION        UPDATED                                 STATUS          CHART            APP VERSION
+webapp  r5czwz          6               2026-12-17 20:46:01.928036361 +0000 UTC deployed        R5CZWZHW-1.0.0   1.0
+
+$ helm get values webapp -n r5czwz
+USER-SUPPLIED VALUES:
+loadGenerator:
+  config:
+    computeDuration: 1
+    concurrentRequests: 1
+    requestInterval: 30
+python:
+  image:
+    tag: "2.0"
+
+$ helm history webapp -n r5czwz
+REVISION        UPDATED                         STATUS          CHART           APP VERSION     DESCRIPTION
+1               Thu Dec 17 20:02:18 2026        superseded      R5CZWZHW-1.0.0  1.0             Install complete
+2               Thu Dec 17 20:05:39 2026        superseded      R5CZWZHW-1.0.0  1.0             Upgrade complete
+3               Thu Dec 17 20:09:41 2026        superseded      R5CZWZHW-1.0.0  1.0             Upgrade complete
+4               Thu Dec 17 20:12:53 2026        superseded      R5CZWZHW-1.0.0  1.0             Upgrade complete
+5               Thu Dec 17 20:45:59 2026        superseded      R5CZWZHW-1.0.0  1.0             Upgrade complete
+6               Thu Dec 17 20:46:01 2026        deployed        R5CZWZHW-1.0.0  1.0             Upgrade complete
+
+
+########## Helm uninstall
+$ helm uninstall webapp -n r5czwz
+release "webapp" uninstalled
+
+$ kubectl get all,hpa,configmap -n r5czwz
+NAME                         DATA   AGE
+configmap/kube-root-ca.crt   1      44m
+
+$ kubectl get namespace r5czwz
+NAME     STATUS   AGE
+r5czwz   Active   44m
+
+
+########## Plain manifests
+$ kubectl apply -f k8s/
+Warning: resource namespaces/r5czwz is missing the kubectl.kubernetes.io/last-applied-configuration annotation which is required by kubectl apply. kubectl apply should only be used on resources created declaratively by either kubectl create --save-config or kubectl apply. The missing annotation will be patched automatically.
+namespace/r5czwz configured
+configmap/load-generator-config created
+deployment.apps/python-load-generator created
+configmap/nginx-config created
+deployment.apps/nginx-frontend created
+service/nginx-frontend created
+deployment.apps/python-backend created
+horizontalpodautoscaler.autoscaling/python-hpa created
+service/python-backend created
+
+Waiting for deployment "python-backend" rollout to finish: 0 of 2 updated replicas are available...
+Waiting for deployment "python-backend" rollout to finish: 1 of 2 updated replicas are available...
+deployment "python-backend" successfully rolled out
+Waiting for deployment "nginx-frontend" rollout to finish: 0 of 1 updated replicas are available...
+deployment "nginx-frontend" successfully rolled out
+deployment "python-load-generator" successfully rolled out
+
+message: {"application":"Kubernetes homework","message":"Hello from Python!"}
+$ kubectl delete -f k8s/
+namespace "r5czwz" deleted
+configmap "load-generator-config" deleted from r5czwz namespace
+deployment.apps "python-load-generator" deleted from r5czwz namespace
+configmap "nginx-config" deleted from r5czwz namespace
+deployment.apps "nginx-frontend" deleted from r5czwz namespace
+service "nginx-frontend" deleted from r5czwz namespace
+deployment.apps "python-backend" deleted from r5czwz namespace
+horizontalpodautoscaler.autoscaling "python-hpa" deleted from r5czwz namespace
+service "python-backend" deleted from r5czwz namespace
+
+
+########## Reinstall with deploy.sh
+$ ./deploy.sh -f experiments/low.yaml
+REVISION: 1
+Release "webapp" does not exist. Installing it now.
+STATUS: deployed
+
+$ kubectl get pods -n r5czwz
+NAME                                     READY   STATUS    RESTARTS   AGE
+nginx-frontend-6d679c98f5-hp6f2          1/1     Running   0          6s
+python-backend-84f468fc85-2lcst          1/1     Running   0          6s
+python-backend-84f468fc85-rhd8m          1/1     Running   0          6s
+python-load-generator-686989c8cd-5np9q   1/1     Running   0          6s
+
+message: {"application":"Kubernetes homework","message":"Hello from Python!"}
+READY
