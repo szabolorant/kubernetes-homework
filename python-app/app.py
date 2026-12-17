@@ -16,8 +16,8 @@ import requests
 from flask import Flask, jsonify, request
 from waitress import serve
 
-VERSION = "1.0"
-MESSAGE = "Hello from Python!"
+VERSION = "2.0"
+MESSAGE = "Hello from Python v2!"
 
 PORT = 5000
 DEFAULT_COMPUTE_SECONDS = 5.0
