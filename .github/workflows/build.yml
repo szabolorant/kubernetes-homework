@@ -1,0 +1,26 @@
+name: Build Python image
+
+on:
+  push:
+    branches: [main]
+    paths: ["python-app/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: szaboolorant/python-homework
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and push
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          VERSION=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' python-app/app.py)
+          echo "$DOCKERHUB_TOKEN" | docker login -u szaboolorant --password-stdin
+          docker build -t "$IMAGE:$VERSION" ./python-app
+          docker push "$IMAGE:$VERSION"

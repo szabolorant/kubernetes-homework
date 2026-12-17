@@ -1,0 +1,5 @@
+loadGenerator:
+  config:
+    requestInterval: 30
+    computeDuration: 1
+    concurrentRequests: 1

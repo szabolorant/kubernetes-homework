@@ -1,0 +1,77 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-config
+  namespace: "r5czwz"
+data:
+  nginx.conf: |
+    # Mounted as /etc/nginx/templates/default.conf.template. The official image
+    # replaces ${BACKEND_HOST} and ${BACKEND_PORT} from the environment at startup.
+    server {
+        listen 80;
+
+        root /usr/share/nginx/html;
+        index index.html;
+
+        location / {
+            try_files $uri $uri/ =404;
+        }
+
+        location /api/ {
+            proxy_pass http://${BACKEND_HOST}:${BACKEND_PORT};
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_read_timeout 120s;
+        }
+
+        location = /health {
+            proxy_pass http://${BACKEND_HOST}:${BACKEND_PORT};
+            proxy_set_header Host $host;
+        }
+    }
+
+  index.html: |
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>Kubernetes homework</title>
+      <style>
+        body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 3rem auto; padding: 0 1rem; color: #1c2733; }
+        button { font: inherit; padding: .5rem .9rem; margin: 0 .4rem .5rem 0; cursor: pointer; }
+        pre { background: #f2f4f7; padding: 1rem; min-height: 6rem; overflow-x: auto; }
+      </style>
+    </head>
+    <body>
+      <h1>Kubernetes homework</h1>
+      <p>Page version: 1</p>
+
+      <button data-url="/api/message">Backend message</button>
+      <button data-url="/api/info">Backend info</button>
+      <button data-url="/api/compute?seconds=5">CPU-intensive calculation (5 s)</button>
+
+      <pre id="output">Press a button.</pre>
+
+      <script>
+        const output = document.getElementById("output");
+        document.querySelectorAll("button").forEach((button) => {
+          button.addEventListener("click", async () => {
+            output.textContent = "Loading " + button.dataset.url + " ...";
+            try {
+              const response = await fetch(button.dataset.url, { cache: "no-store" });
+              const body = await response.text();
+              try {
+                output.textContent = JSON.stringify(JSON.parse(body), null, 2);
+              } catch {
+                output.textContent = "HTTP " + response.status + "\n" + body;
+              }
+            } catch (error) {
+              output.textContent = "Request failed: " + error;
+            }
+          });
+        });
+      </script>
+    </body>
+    </html>
+
