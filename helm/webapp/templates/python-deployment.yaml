@@ -6,7 +6,9 @@ metadata:
   labels:
     app: python-backend
 spec:
-  replicas: {{ .Values.python.replicas }}
+  {{- /* The HPA owns the replica count, so an upgrade keeps the live value. */}}
+  {{- $live := lookup "apps/v1" "Deployment" .Release.Namespace "python-backend" }}
+  replicas: {{ if $live }}{{ $live.spec.replicas }}{{ else }}{{ .Values.python.replicas }}{{ end }}
   selector:
     matchLabels:
       app: python-backend
